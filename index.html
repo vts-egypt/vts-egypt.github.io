@@ -1066,6 +1066,9 @@ async function saveLocal(v){
   if (!v) return; OFF.dirty.add(v.id); OFF.ver[v.id] = (OFF.ver[v.id] || 0) + 1;
   await idbPut('visits', v.id, {id: v.id, doc: visitDoc(v), at: Date.now(), ver: OFF.ver[v.id]}); netPill();
 }
+function dropLocal(o, lid){ if (!o || typeof o !== 'object') return;
+  if (Array.isArray(o)){ for (let i = o.length - 1; i >= 0; i--){ const x = o[i]; if (x === lid || (x && typeof x === 'object' && x.asset === lid)) o.splice(i, 1); else dropLocal(x, lid); } return; }
+  for (const k of Object.keys(o)){ const x = o[k]; if (x === lid) o[k] = null; else dropLocal(x, lid); } }
 function swapId(o, a, b){ if (!o || typeof o !== 'object') return; for (const k of Object.keys(o)){ const x = o[k]; if (x === a) o[k] = b; else if (x && typeof x === 'object') swapId(x, a, b); } }
 async function syncAll(){
   if (OFF.busy || !OFF.dirty.size || !S.db || !S.assets) return;
@@ -1075,9 +1078,19 @@ async function syncAll(){
       const rec = await idbGet('visits', id); if (!rec){ OFF.dirty.delete(id); continue; }
       const open = S.visit?.id === id ? S.visit : null, ver0 = OFF.ver[id] || rec.ver || 0;
       let doc = open ? visitDoc(open) : rec.doc;
+      /* نسخة الموبايل بتبقى قديمة لو الزيارة اتعتمدت أو صورها اتفرّغت أو اتمسحت من السيستم: نشيلها بدل ما ترجّع القديم وتفضل "مستني يرفع" */
+      if (!open){
+        let sd = null; try { sd = await withT(S.db.doc('visits/' + id).get(), 15000); } catch(e){ if (isNetErr(e)) throw e; }
+        const srv = sd && sd.exists ? sd.data() : null;
+        if (sd && ((srv && (srv.status === 'submitted' || srv.mediaCleared)) || (!srv && Date.now() - (rec.at || 0) > 2 * 864e5))){
+          OFF.dirty.delete(id); await idbDel('visits', id);
+          try { for (const r of (await idbAll('blobs')) || []) if (r?.id && r.v === id) await idbDel('blobs', r.id); } catch {}
+          continue;
+        }
+      }
       for (const lid of localIds(doc)){
         const b = (await idbGet('blobs', lid)) || (OFF.mem?.has(lid) ? {blob: OFF.mem.get(lid), v: id} : null); let real = b?.alias;
-        if (!real){ if (!b?.blob){ continue; } const up = await withT(S.assets.upload(b.blob, {type: b.blob.type === 'image/png' ? 'image/png' : 'image/jpeg'}), 45000); real = up.id;
+        if (!real){ if (!b?.blob){ /* الصورة ضاعت من ذاكرة الموبايل ومش هتترفع أبداً: نشيلها عشان الزيارة تخلص رفع */ dropLocal(doc, lid); if (open) dropLocal(open, lid); for (const x of S.visits) if (x.id === id) dropLocal(x, lid); netPill(); continue; } const up = await withT(S.assets.upload(b.blob, {type: b.blob.type === 'image/png' ? 'image/png' : 'image/jpeg'}), 45000); real = up.id;
           await idbPut('blobs', real, {id: real, blob: b.blob, v: b.v, at: Date.now()}); await idbPut('blobs', lid, {id: lid, alias: real}); }
         if (OFF.urls.has(lid) && !OFF.urls.has(real)) OFF.urls.set(real, OFF.urls.get(lid));
         swapId(doc, lid, real); if (open) swapId(open, lid, real);
