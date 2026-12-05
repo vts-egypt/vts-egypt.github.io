@@ -1785,16 +1785,14 @@ function pendingList(v, solo){
   for (const k of FORM_SECS) if (secActive(v, k) && SEC_PH[k]){ const c = SEC_PH[k], n = (v.photos || []).filter(p => p.item === c.id).length; if (n < c.min && !noPh(v, c.id)) out.push({step: STEP[k], id: c.id, label: `${c.title} (${n} من ${c.min} على الأقل)`}); }
   for (const k of FORM_SECS) if (secActive(v, k) && TOOLS_PH_REQ[k]){ const n = toolsN(v, k); if (n < TOOLS_PH_REQ[k] && !noPh(v, TOOLS_PH(k))) out.push({step: STEP[k], id: TOOLS_PH(k), label: `صور أدوات العمل (${n} من ${TOOLS_PH_REQ[k]} على الأقل)`}); }
   if (!v.vsrc) out.push({step: 0, id: 'vsrc', label: 'مصدر اللقاح (مخزن أساسي / فرعي)', info: true});
-  if (String(v.oil || '').trim() && !(parseInt(v.oilAmps, 10) > 0)) out.push({step: 0, id: 'oilAmps', label: 'عدد أمبولات التحصين الزيتي', info: true});
-  if (String(v.spray || '').trim() && !(parseInt(v.sprayAmps, 10) > 0)) out.push({step: 0, id: 'sprayAmps', label: 'عدد أمبولات الرش', info: true});
+  /* خانات الزيتي والرش القديمة (قبل قوائم التحصين) مبقتش ظاهرة، فمش بنطلبها: الجديد بيتطلب من القوائم تحت */
   if (vaxList(v).length && !vxIn(v, 'vax').length) out.push({step: 0, id: 'vaccines', label: 'التحصين المستخدم (Vaccines)', info: true});
-  vaxList(v).forEach(x => { const gk = vxGroup(x), id = gk === 'vax' ? 'vaccines' : 'vx-' + gk, nm = vxName(v, x);
+  /* اسم تحصين قديم مش موجود في القوائم الحالية (زي Vaxxitec قبل ما يبقى VAXXITEK) مالوش مكان يتعدّل فيه، فمش بيتطلب */
+  vaxList(v).filter(x => OTHERS[x] || VX_ORDER().includes(x)).forEach(x => { const gk = vxGroup(x), id = gk === 'vax' ? 'vaccines' : 'vx-' + gk, nm = vxName(v, x);
     if (!ampOf(v, x)) out.push({step: 0, id, label: `${gk === 'abx' ? 'كمية' : 'عدد أمبولات'} ${nm}`, info: true});
     if (!vbOf(v, x)) out.push({step: 0, id, label: `Batch No ${nm}`, info: true}); });
   Object.entries(OTHERS).forEach(([x, o]) => { if (vaxList(v).includes(x) && !String(v[o.f] || '').trim()) out.push({step: 0, id: o.g === 'vax' ? 'vaccines' : 'vx-' + o.g, label: `اسم Another Vaccine (${o.g === 'vax' ? 'Vaccines' : 'Spray'})`, info: true}); });
   if (v.strain === 'أخرى' && !String(v.strainOther || '').trim()) out.push({step: 0, id: 'strain', label: 'اسم السلالة', info: true});
-  if (String(v.oil || '').trim() && !String(v.oilBatch || '').trim()) out.push({step: 0, id: 'oilBatch', label: 'باتش التحصين الزيتي', info: true});
-  if (String(v.spray || '').trim() && !String(v.sprayBatch || '').trim()) out.push({step: 0, id: 'sprayBatch', label: 'باتش الرش', info: true});
   if (!v.workStart) out.push({step: STEP.workers, id: 'worktime', label: 'موعد بداية العمل'});
   if (!v.workEnd) out.push({step: STEP.workers, id: 'worktime', label: 'موعد نهاية العمل'});
   (v.workers || []).forEach((w, wi) => { if (!w.photo && (String(w.name || '').trim() || (w.s || []).some(s => +s.q > 0))) out.push({step: STEP.workers, id: 'wk' + wi, label: `صورة المحصن ${String(w.name || '').trim() || (wi + 1)}`}); });
