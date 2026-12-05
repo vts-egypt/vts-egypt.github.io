@@ -1918,13 +1918,22 @@ async function saveSign(role){
 }
 
 /* ───────── الصور ───────── */
+/* الآيفونات القديمة (قبل iOS 15) مفيهاش createImageBitmap: نفتح الصورة بعنصر img عادي بدلها، وإلا الصور بتترفع وتتحط في التقرير بحجمها الكامل وتطلع فاضية */
+async function loadPic(file){
+  if (window.createImageBitmap){ try { return await createImageBitmap(file); } catch {} }
+  const u = URL.createObjectURL(file), im = new Image();
+  try { im.src = u; await new Promise((ok, no) => { im.onload = ok; im.onerror = no; }); return im; }
+  finally { setTimeout(() => URL.revokeObjectURL(u), 3000); }
+}
 async function compress(file, maxSide=1600, q=.78){
   try {
-    const bmp = await createImageBitmap(file);
-    const scale = Math.min(1, maxSide / Math.max(bmp.width, bmp.height));
-    const cv = document.createElement('canvas'); cv.width = Math.round(bmp.width*scale); cv.height = Math.round(bmp.height*scale);
+    const bmp = await loadPic(file), w0 = bmp.naturalWidth || bmp.width, h0 = bmp.naturalHeight || bmp.height;
+    if (!w0 || !h0) return file;
+    const scale = Math.min(1, maxSide / Math.max(w0, h0));
+    const cv = document.createElement('canvas'); cv.width = Math.round(w0*scale); cv.height = Math.round(h0*scale);
     cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
-    return await new Promise(r => cv.toBlob(r, 'image/jpeg', q));
+    const out = await new Promise(r => cv.toBlob(r, 'image/jpeg', q));
+    return out && out.size ? out : file;
   } catch { return file; }
 }
 async function onPhotos(e){
